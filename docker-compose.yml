@@ -1,0 +1,63 @@
+version: "3.9"
+
+services:
+  api:
+    build: .
+    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8080 --reload
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/app
+      - uploads:/app/uploads
+    env_file: .env
+    depends_on:
+      - redis
+      - chroma
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: celery -A src.workers.celery_app worker --loglevel=info --concurrency=4
+    volumes:
+      - .:/app
+      - uploads:/app/uploads
+    env_file: .env
+    depends_on:
+      - redis
+      - chroma
+    restart: unless-stopped
+
+  flower:
+    build: .
+    command: celery -A src.workers.celery_app flower --port=5555
+    ports:
+      - "5555:5555"
+    env_file: .env
+    depends_on:
+      - redis
+      - worker
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  chroma:
+    image: chromadb/chroma:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ALLOW_RESET=TRUE
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  chroma_data:
+  uploads:
